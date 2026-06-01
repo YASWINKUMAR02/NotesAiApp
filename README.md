@@ -1,23 +1,43 @@
 # YouTube Notes AI
 
-YouTube Notes AI is a production-ready Streamlit application that converts YouTube videos into structured AI study notes using Python, Google's Gemini API, and YouTube Transcript API.
+YouTube Notes AI is an AI-powered Streamlit web application that converts YouTube videos into structured study notes using Python, Gemini API, and YouTube Transcript API.
 
-It is designed as a final-year AIML portfolio project with clean modular code, dashboard metrics, PDF export, multilingual output, local history, topic extraction, keyword extraction, timestamped notes, interview questions, and quizzes.
+The app extracts a video transcript, sends it to Gemini with an optimized educational prompt, and generates readable notes, timestamped summaries, interview questions, quizzes, keywords, reading-time metrics, and downloadable PDF notes.
+
+## Project Overview
+
+This project is designed for AIML student portfolios and resume use. It demonstrates practical AI integration, prompt engineering, transcript processing, Streamlit UI development, PDF generation, error handling, and deployment readiness.
 
 ## Features
 
-- Accepts YouTube video URLs, Shorts URLs, embed URLs, live URLs, and raw video IDs
-- Extracts transcripts with `youtube-transcript-api`
-- Generates AI notes with Gemini
-- Supports English, Tamil, and Hindi output
-- Creates executive summaries, key concepts, definitions, detailed notes, action items, interview questions, and quiz questions
-- Produces timestamped notes from transcript segments
-- Displays transcript length, word count, summary length, and processing time
-- Extracts topics, keywords, and estimated reading time
-- Saves generated notes history locally
-- Exports downloadable PDF notes
-- Includes Streamlit sidebar settings, progress indicators, expanders, and a dark-theme-friendly UI
-- Handles invalid URLs, missing transcripts, API errors, and rate-limit-style failures gracefully
+- YouTube URL support for normal, Shorts, embed, live, and raw video IDs
+- Transcript extraction using `youtube-transcript-api`
+- Manual Transcript Mode when YouTube blocks transcript requests
+- Gemini-powered structured note generation
+- Multi-language output: English, Tamil, and Hindi
+- Executive summary, key concepts, definitions, detailed notes, and action items
+- Timestamped notes from transcript segments
+- Interview questions with sample answers
+- Quiz questions with answers
+- Topic and keyword extraction
+- Estimated reading time
+- Dashboard metrics for transcript length, word count, summary length, and processing time
+- Local notes history
+- Download notes as PDF
+- Copy generated notes
+- Light reading-style Streamlit interface
+- Friendly handling for invalid URLs, missing transcripts, API errors, and YouTube rate limits
+
+## Tech Stack
+
+- Python
+- Streamlit
+- Google Gemini API
+- YouTube Transcript API
+- Pandas
+- FPDF
+- python-dotenv
+- Requests
 
 ## Folder Structure
 
@@ -33,59 +53,95 @@ youtube-notes-ai/
 |-- assets/
 |-- .streamlit/
 |   `-- config.toml
-|-- .env
+|-- sample_output/
+|   `-- sample_notes.md
+|-- .env.example
 |-- .gitignore
 |-- requirements.txt
-|-- README.md
-`-- sample_output/
-    `-- sample_notes.md
+`-- README.md
 ```
 
-## Setup Guide
+## Getting Started
 
-1. Open a terminal in the project folder.
+### 1. Clone The Repository
 
 ```bash
-cd C:\ASY\youtube-notes-ai
+git clone https://github.com/your-username/youtube-notes-ai.git
+cd youtube-notes-ai
 ```
 
-2. Create a virtual environment.
+### 2. Create A Virtual Environment
 
 ```bash
 python -m venv .venv
 ```
 
-3. Activate the virtual environment.
+Activate it on Windows:
 
 ```bash
 .venv\Scripts\activate
 ```
 
-4. Install dependencies.
+Activate it on macOS/Linux:
+
+```bash
+source .venv/bin/activate
+```
+
+### 3. Install Dependencies
 
 ```bash
 pip install -r requirements.txt
 ```
 
-5. Add your Gemini API key in `.env`.
+### 4. Configure Environment Variables
+
+Create a `.env` file from the example file:
+
+```bash
+copy .env.example .env
+```
+
+On macOS/Linux:
+
+```bash
+cp .env.example .env
+```
+
+Add your Gemini API key:
 
 ```env
-GEMINI_API_KEY=your_actual_gemini_api_key
+GEMINI_API_KEY=your_gemini_api_key_here
 GEMINI_MODEL=gemini-2.5-flash
 ```
 
-6. Run the Streamlit app.
+### 5. Run The App
 
 ```bash
 streamlit run app.py
 ```
 
+If Streamlit is not recognized:
+
+```bash
+python -m streamlit run app.py
+```
+
+Open the local URL shown in the terminal, usually:
+
+```text
+http://localhost:8501
+```
+
 ## How To Get A Gemini API Key
 
-1. Go to Google AI Studio.
-2. Create or select a project.
-3. Generate an API key.
-4. Paste it into the `.env` file as `GEMINI_API_KEY`.
+1. Visit Google AI Studio.
+2. Sign in with your Google account.
+3. Create or select a project.
+4. Generate an API key.
+5. Paste the key into your `.env` file.
+
+Do not commit your real API key to GitHub.
 
 ## Usage
 
@@ -93,66 +149,101 @@ streamlit run app.py
 2. Select the output language.
 3. Choose the note depth.
 4. Click **Generate AI Notes**.
-5. Review expandable note sections.
-6. Download the generated PDF or copy the notes.
+5. Review the generated note sections.
+6. Copy notes or download them as a PDF.
+
+If YouTube blocks transcript requests, enable **Manual Transcript Mode**, paste transcript text manually, and generate notes normally.
+
+## Screenshots
+
+Add your project screenshots here after running the app:
+
+```text
+assets/home-screen.png
+assets/generated-notes.png
+assets/pdf-download.png
+assets/history-page.png
+```
+
+Suggested screenshots:
+
+- Home page with YouTube URL input
+- Generated notes with dashboard metrics
+- Expandable reading-style note sections
+- PDF download button
+- Saved history page
 
 ## Streamlit Cloud Deployment
 
-1. Push this project to a GitHub repository.
-2. Go to Streamlit Cloud and create a new app.
-3. Select the repository, branch, and `app.py` as the main file.
-4. Add secrets in Streamlit Cloud:
+1. Push this project to GitHub.
+2. Go to Streamlit Cloud.
+3. Click **New app**.
+4. Select your GitHub repository.
+5. Set the main file path as:
+
+```text
+app.py
+```
+
+6. Add secrets in Streamlit Cloud:
 
 ```toml
-GEMINI_API_KEY = "your_actual_gemini_api_key"
+GEMINI_API_KEY = "your_gemini_api_key_here"
 GEMINI_MODEL = "gemini-2.5-flash"
 ```
 
-5. Deploy the app.
+7. Deploy the app.
 
-The app reads both local environment variables and Streamlit Cloud secrets, so the same code works locally and after deployment.
+The app reads both local environment variables and Streamlit Cloud secrets.
 
-## Sample Screenshots
-
-Add screenshots here after running the application:
-
-- Home screen with URL input and sidebar settings
-- Generated notes dashboard with metrics
-- Expandable AI notes sections
-- PDF download workflow
-- Saved history table
-
-## Resume Highlights
+## Resume Description
 
 You can describe this project on your resume as:
 
-> Built an AI-powered YouTube video summarization system using Streamlit, Gemini API, and YouTube Transcript API. Implemented transcript extraction, multilingual AI note generation, timestamped summaries, quiz and interview question generation, PDF export, local history tracking, keyword extraction, and dashboard analytics.
+```text
+Built YouTube Notes AI, an AI-powered Streamlit web app that extracts YouTube transcripts and generates multilingual structured notes, timestamped summaries, quizzes, interview questions, keywords, reading-time metrics, and downloadable PDFs using Python, Gemini API, and YouTube Transcript API.
+```
 
-## Common Errors
+## Common Issues
 
-### Missing Gemini API Key
+### Gemini API Key Error
 
-Update `.env` with a valid key:
+Make sure your `.env` file contains a valid key:
 
 ```env
-GEMINI_API_KEY=your_actual_gemini_api_key
+GEMINI_API_KEY=your_gemini_api_key_here
+```
+
+### Gemini Model Not Found
+
+Use a currently supported Gemini model:
+
+```env
+GEMINI_MODEL=gemini-2.5-flash
 ```
 
 ### Transcript Not Available
 
-Some videos disable captions or do not have transcripts. Try another video with captions enabled.
+Some YouTube videos do not have captions or disable transcripts. Try another video or use Manual Transcript Mode.
+
+### YouTube Rate Limit Or IP Block
+
+YouTube may temporarily block transcript requests from your network. Wait for some time, switch networks, or use Manual Transcript Mode.
 
 ### PDF Font Issues
 
-The app tries to use a Unicode font from `assets/` or Windows system fonts. For best Tamil and Hindi PDF rendering on cloud, add a Unicode font such as `NotoSans-Regular.ttf` to the `assets/` folder.
+For best Tamil and Hindi PDF support on cloud deployment, add a Unicode font such as `NotoSans-Regular.ttf` to the `assets/` folder.
 
-## Tech Stack
+## Future Enhancements
 
-- Python
-- Streamlit
-- Gemini API
-- YouTube Transcript API
-- Pandas
-- FPDF
-- dotenv
-- Requests
+- User authentication
+- Cloud database for note history
+- Export to DOCX
+- Playlist summarization
+- Video chapter detection
+- Semantic search over generated notes
+- Flashcard generation
+
+## License
+
+This project is open source and available for learning, portfolio, and academic use.
