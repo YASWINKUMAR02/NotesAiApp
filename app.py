@@ -6,7 +6,6 @@ import html
 import json
 import time
 
-import pandas as pd
 import streamlit as st
 import streamlit.components.v1 as components
 
@@ -16,7 +15,9 @@ from utils.helpers import (
     estimate_reading_time,
     extract_keywords,
     extract_video_id,
+    fetch_video_metadata,
     fetch_video_title,
+    get_thumbnail_url,
     load_history,
     save_history_entry,
 )
@@ -29,7 +30,7 @@ st.set_page_config(
     page_title="YouTube Notes AI",
     page_icon="YT",
     layout="wide",
-    initial_sidebar_state="expanded",
+    initial_sidebar_state="collapsed",
 )
 
 
@@ -57,14 +58,17 @@ CUSTOM_CSS = """
         max-width: 1120px;
     }
     [data-testid="stSidebar"] {
-        background: #FFFFFF;
-        border-right: 1px solid var(--line);
+        display: none;
     }
-    [data-testid="stSidebar"] h1,
-    [data-testid="stSidebar"] h2,
-    [data-testid="stSidebar"] h3,
-    [data-testid="stSidebar"] label {
-        color: var(--ink);
+    [data-testid="collapsedControl"] {
+        display: none;
+    }
+    .topbar {
+        display: flex;
+        align-items: flex-start;
+        justify-content: space-between;
+        gap: 1rem;
+        margin-bottom: 1rem;
     }
     .app-title {
         font-size: clamp(2.1rem, 5vw, 3.7rem);
@@ -87,6 +91,10 @@ CUSTOM_CSS = """
         background: rgba(255, 255, 255, 0.82);
         box-shadow: 0 18px 45px rgba(31, 41, 55, 0.07);
         margin-bottom: 1.2rem;
+    }
+    .hero-panel.compact {
+        flex: 1;
+        margin-bottom: 0;
     }
     .reader-note {
         margin-top: 0.8rem;
@@ -198,9 +206,96 @@ CUSTOM_CSS = """
         color: var(--muted);
         line-height: 1.6;
     }
+    .preview-card {
+        display: grid;
+        grid-template-columns: 168px 1fr;
+        gap: 1rem;
+        align-items: center;
+        border: 1px solid var(--line);
+        border-radius: 8px;
+        background: #FFFFFF;
+        padding: 0.75rem;
+        box-shadow: 0 10px 24px rgba(31, 41, 55, 0.06);
+        margin: 0.7rem 0 1rem;
+    }
+    .preview-card img {
+        width: 168px;
+        aspect-ratio: 16 / 9;
+        object-fit: cover;
+        border-radius: 6px;
+        border: 1px solid #E5E7EB;
+    }
+    .preview-title {
+        color: #111827;
+        font-weight: 800;
+        line-height: 1.35;
+        margin-bottom: 0.35rem;
+    }
+    .preview-meta {
+        color: var(--muted);
+        font-size: 0.92rem;
+    }
+    .badge {
+        display: inline-block;
+        padding: 0.22rem 0.55rem;
+        border-radius: 999px;
+        background: var(--accent-soft);
+        color: #1D4ED8;
+        font-size: 0.78rem;
+        font-weight: 750;
+        margin-top: 0.45rem;
+    }
+    .history-card {
+        border: 1px solid var(--line);
+        border-radius: 8px;
+        background: #FFFFFF;
+        overflow: hidden;
+        box-shadow: 0 10px 26px rgba(31, 41, 55, 0.06);
+        margin-bottom: 1rem;
+    }
+    .history-card img {
+        width: 100%;
+        aspect-ratio: 16 / 9;
+        object-fit: cover;
+        display: block;
+    }
+    .history-body {
+        padding: 0.85rem;
+    }
+    .history-title {
+        color: #111827;
+        font-weight: 800;
+        line-height: 1.35;
+        margin-bottom: 0.4rem;
+    }
+    .history-date {
+        color: var(--muted);
+        font-size: 0.85rem;
+        margin-top: 0.35rem;
+    }
+    div[data-testid="stSegmentedControl"] {
+        background: #FFFFFF;
+        border: 1px solid var(--line);
+        border-radius: 999px;
+        padding: 0.25rem;
+        box-shadow: 0 8px 20px rgba(31, 41, 55, 0.05);
+    }
+    div[data-testid="stSegmentedControl"] label {
+        border-radius: 999px;
+        font-weight: 750;
+    }
     @media (max-width: 760px) {
         .hero-panel {
             padding: 1.15rem;
+        }
+        .topbar {
+            display: block;
+        }
+        .preview-card {
+            grid-template-columns: 1fr;
+        }
+        .preview-card img {
+            width: 100%;
         }
         .main .block-container {
             padding-left: 1rem;
@@ -275,22 +370,128 @@ def build_manual_transcript(text: str) -> TranscriptResult:
     )
 
 
+@st.cache_data(show_spinner=False, ttl=3600)
+def get_cached_video_metadata(video_id: str) -> dict[str, str]:
+    """Cache preview metadata to avoid repeated calls while typing."""
+
+    return fetch_video_metadata(video_id)
+
+
+def render_video_preview(video_id: str) -> dict[str, str]:
+    """Render a compact live YouTube preview card."""
+
+    metadata = get_cached_video_metadata(video_id)
+    st.markdown(
+        f"""
+        <div class="preview-card">
+            <img src="{html.escape(metadata['thumbnail_url'])}" alt="Video thumbnail">
+            <div>
+                <div class="preview-title">{html.escape(metadata['title'])}</div>
+                <div class="preview-meta">Video ID: {html.escape(video_id)} | {html.escape(metadata['duration'])}</div>
+                <span class="badge">Preview detected</span>
+            </div>
+        </div>
+        """,
+        unsafe_allow_html=True,
+    )
+    return metadata
+
+
+def find_section(sections: dict[str, str], keywords: tuple[str, ...]) -> str:
+    """Find the first generated section whose heading contains any keyword."""
+
+    for heading, content in sections.items():
+        normalized_heading = heading.lower()
+        if any(keyword in normalized_heading for keyword in keywords):
+            return content
+    return "This section was not generated separately by Gemini for this transcript."
+
+
+def render_generated_sections(notes_markdown: str) -> None:
+    """Render the main study sections as icon tabs."""
+
+    sections = split_notes_sections(notes_markdown)
+    section_tabs = st.tabs(
+        [
+            "📌 Summary",
+            "💡 Key Concepts",
+            "⏱ Timestamped Notes",
+            "❓ Quiz Questions",
+            "🎤 Interview Questions",
+        ]
+    )
+    section_map = [
+        (section_tabs[0], ("summary", "executive"), "Summary"),
+        (section_tabs[1], ("key concepts", "concepts"), "Key Concepts"),
+        (section_tabs[2], ("timestamped", "timestamps"), "Timestamped Notes"),
+        (section_tabs[3], ("quiz",), "Quiz Questions"),
+        (section_tabs[4], ("interview",), "Interview Questions"),
+    ]
+
+    for tab, keywords, title in section_map:
+        with tab:
+            st.markdown(find_section(sections, keywords))
+
+    shown_headings = {
+        "Executive Summary",
+        "Key Concepts",
+        "Timestamped Notes",
+        "Quiz Questions with Answers",
+        "Interview Questions",
+    }
+    extra_sections = {
+        heading: content
+        for heading, content in sections.items()
+        if heading not in shown_headings and content
+    }
+    if extra_sections:
+        with st.expander("More Generated Notes"):
+            for heading, content in extra_sections.items():
+                st.markdown(f"### {heading}")
+                st.markdown(content)
+
+
 def render_history() -> None:
-    """Render previously generated summaries from local history."""
+    """Render previously generated summaries as a searchable card grid."""
 
     history = load_history()
     if not history:
         st.info("No history yet. Generate notes to see recent work here.")
         return
 
-    history_df = pd.DataFrame(history)
-    visible_columns = ["created_at", "video_title", "language", "word_count", "reading_time"]
-    st.dataframe(history_df[visible_columns], use_container_width=True, hide_index=True)
+    search_query = st.text_input("Search saved notes", placeholder="Search by title, keyword, or language...")
+    if search_query:
+        query = search_query.lower()
+        history = [
+            item for item in history
+            if query in item.get("video_title", "").lower()
+            or query in item.get("language", "").lower()
+            or query in " ".join(item.get("keywords", [])).lower()
+        ]
 
-    for item in history[:5]:
-        with st.expander(item["video_title"]):
-            st.caption(f"{item['created_at']} | {item['language']} | {item['video_url']}")
-            st.write(", ".join(item.get("keywords", [])))
+    if not history:
+        st.info("No saved notes match your search.")
+        return
+
+    for index in range(0, len(history), 2):
+        columns = st.columns(2)
+        for column, item in zip(columns, history[index:index + 2]):
+            video_id = extract_video_id(item.get("video_url", ""))
+            thumbnail_url = item.get("thumbnail_url") or (get_thumbnail_url(video_id) if video_id else "")
+            with column:
+                st.markdown(
+                    f"""
+                    <div class="history-card">
+                        {'<img src="' + html.escape(thumbnail_url) + '" alt="Video thumbnail">' if thumbnail_url else ''}
+                        <div class="history-body">
+                            <div class="history-title">{html.escape(item.get('video_title', 'YouTube Video'))}</div>
+                            <span class="badge">{html.escape(item.get('note_depth', 'Detailed'))}</span>
+                            <div class="history-date">Saved: {html.escape(item.get('created_at', 'Unknown date'))}</div>
+                        </div>
+                    </div>
+                    """,
+                    unsafe_allow_html=True,
+                )
 
 
 def main() -> None:
@@ -298,36 +499,63 @@ def main() -> None:
 
     st.markdown(CUSTOM_CSS, unsafe_allow_html=True)
 
-    with st.sidebar:
-        st.header("Settings")
-        language = st.selectbox("Output language", ["English", "Tamil", "Hindi"], index=0)
-        note_depth = st.select_slider("Note depth", options=["Concise", "Detailed", "Exam-focused"], value="Detailed")
-        quiz_count = st.slider("Quiz questions", min_value=3, max_value=15, value=8)
-        interview_count = st.slider("Interview questions", min_value=3, max_value=15, value=8)
-        st.divider()
-        st.caption("Add your Gemini API key in `.env` before running the app.")
+    if "history_count" not in st.session_state:
+        st.session_state.history_count = len(load_history())
+    if "last_preview" not in st.session_state:
+        st.session_state.last_preview = {}
 
-    st.markdown(
-        """
-        <div class="hero-panel">
-            <div class="app-title">YouTube Notes AI</div>
-            <div class="subtitle">
-                A calm study workspace that turns YouTube videos into readable notes, timestamped summaries,
-                interview prep, quizzes, keywords, and downloadable PDFs.
+    top_left, top_right = st.columns([10, 1.4])
+    with top_left:
+        st.markdown(
+            """
+            <div class="hero-panel compact">
+                <div class="app-title">YouTube Notes AI</div>
+                <div class="subtitle">
+                    A calm study workspace that turns YouTube videos into readable notes, timestamped summaries,
+                    interview prep, quizzes, keywords, and downloadable PDFs.
+                </div>
+                <div class="reader-note">
+                    Paste a video link when transcripts are available, or switch on Manual Transcript Mode for a reliable demo.
+                </div>
             </div>
-            <div class="reader-note">
-                Paste a video link when transcripts are available, or switch on Manual Transcript Mode for a reliable demo.
-            </div>
-        </div>
-        """,
-        unsafe_allow_html=True,
-    )
+            """,
+            unsafe_allow_html=True,
+        )
+    with top_right:
+        with st.popover("⚙ Settings", use_container_width=True):
+            st.subheader("Generation Settings")
+            language = st.segmented_control(
+                "Output language",
+                ["English", "Tamil", "Hindi"],
+                default="English",
+            )
+            note_depth = st.segmented_control(
+                "Note depth",
+                ["Concise", "Detailed", "Exam-focused"],
+                default="Detailed",
+            )
+            quiz_count = st.slider("Quiz questions", min_value=3, max_value=15, value=8)
+            interview_count = st.slider("Interview questions", min_value=3, max_value=15, value=8)
+            st.caption("Add your Gemini API key in `.env` before running the app.")
+
     st.write("")
 
-    tab_generate, tab_history = st.tabs(["Generate Notes", "Saved History"])
+    history_badge = f" ({st.session_state.history_count})" if st.session_state.history_count else ""
+    active_page = st.segmented_control(
+        "Navigation",
+        ["📝 Generate Notes", f"🕘 Saved History{history_badge}"],
+        default="📝 Generate Notes",
+        label_visibility="collapsed",
+    )
 
-    with tab_generate:
+    if active_page == "📝 Generate Notes":
         video_url = st.text_input("YouTube video URL", placeholder="https://www.youtube.com/watch?v=...")
+        video_id = extract_video_id(video_url)
+        preview_metadata = {}
+        if video_id:
+            preview_metadata = render_video_preview(video_id)
+            st.session_state.last_preview = preview_metadata
+
         manual_mode = st.checkbox("Manual Transcript Mode")
         manual_transcript = ""
         if manual_mode:
@@ -346,58 +574,60 @@ def main() -> None:
                 st.error("Invalid YouTube URL. Paste a valid YouTube video, Shorts, Live, Embed URL, or 11-character video ID.")
                 st.stop()
 
-            progress = st.progress(0, text="Validating YouTube video...")
-
             try:
-                video_title = fetch_video_title(video_id)
-                if manual_mode:
-                    if count_words(manual_transcript) < 20:
-                        st.error("Manual transcript is too short. Paste at least a few sentences before generating notes.")
-                        st.stop()
-                    progress.progress(20, text="Using pasted transcript...")
-                    transcript = build_manual_transcript(manual_transcript)
-                else:
-                    progress.progress(20, text="Fetching transcript...")
-                    transcript = fetch_transcript(video_id, language)
+                metadata = preview_metadata or get_cached_video_metadata(video_id)
+                video_title = metadata.get("title") or fetch_video_title(video_id)
 
-                progress.progress(45, text="Extracting topics and keywords...")
-                word_count = count_words(transcript.full_text)
-                transcript_length = len(transcript.full_text)
-                keywords = extract_keywords(transcript.full_text)
-                topics = build_topic_list(keywords)
+                with st.status("Preparing AI notes...", expanded=True) as status:
+                    st.write("Fetching transcript")
+                    if manual_mode:
+                        if count_words(manual_transcript) < 20:
+                            st.error("Manual transcript is too short. Paste at least a few sentences before generating notes.")
+                            st.stop()
+                        transcript = build_manual_transcript(manual_transcript)
+                    else:
+                        transcript = fetch_transcript(video_id, language)
 
-                config = SummaryConfig(
-                    language=language,
-                    note_depth=note_depth,
-                    quiz_count=quiz_count,
-                    interview_count=interview_count,
-                )
+                    st.write("Analysing content")
+                    word_count = count_words(transcript.full_text)
+                    transcript_length = len(transcript.full_text)
+                    keywords = extract_keywords(transcript.full_text)
+                    topics = build_topic_list(keywords)
 
-                progress.progress(70, text="Generating notes with Gemini...")
-                notes_markdown = generate_notes(
-                    transcript.full_text,
-                    transcript.timestamped_text,
-                    video_title,
-                    config,
-                )
+                    config = SummaryConfig(
+                        language=language,
+                        note_depth=note_depth,
+                        quiz_count=quiz_count,
+                        interview_count=interview_count,
+                    )
+
+                    st.write("Generating notes")
+                    notes_markdown = generate_notes(
+                        transcript.full_text,
+                        transcript.timestamped_text,
+                        video_title,
+                        config,
+                    )
+                    st.write("Building quiz and interview questions")
+                    status.update(label="Notes ready.", state="complete", expanded=False)
 
                 processing_time = round(time.perf_counter() - start_time, 2)
                 reading_time = estimate_reading_time(notes_markdown)
                 summary_length = len(notes_markdown)
-                progress.progress(100, text="Notes ready.")
-                time.sleep(0.4)
-                progress.empty()
 
                 save_history_entry(
                     {
                         "video_title": video_title,
                         "video_url": video_url,
                         "language": language,
+                        "note_depth": note_depth,
                         "word_count": word_count,
                         "reading_time": reading_time,
                         "keywords": keywords,
+                        "thumbnail_url": metadata.get("thumbnail_url") or get_thumbnail_url(video_id),
                     }
                 )
+                st.session_state.history_count = len(load_history())
 
                 st.success("AI notes generated successfully.")
                 st.subheader(video_title)
@@ -420,10 +650,7 @@ def main() -> None:
                     '<div class="reading-shell">Your notes are organized like a study reader. Open each section as needed, then export or copy the final notes.</div>',
                     unsafe_allow_html=True,
                 )
-                sections = split_notes_sections(notes_markdown)
-                for heading, content in sections.items():
-                    with st.expander(heading, expanded=heading in {"Executive Summary", "Key Concepts"}):
-                        st.markdown(content)
+                render_generated_sections(notes_markdown)
 
                 col_download, col_copy = st.columns([1, 1])
                 with col_download:
@@ -451,7 +678,7 @@ def main() -> None:
             except Exception as exc:
                 st.error(f"Unexpected error: {exc}")
 
-    with tab_history:
+    else:
         render_history()
 
 

@@ -63,6 +63,14 @@ def seconds_to_timestamp(seconds: float | int) -> str:
     return f"{minutes:02d}:{secs:02d}"
 
 
+def format_duration(seconds: int | None) -> str:
+    """Format a video duration value for preview cards."""
+
+    if not seconds:
+        return "Duration unavailable"
+    return seconds_to_timestamp(seconds)
+
+
 def clean_text(text: str) -> str:
     """Normalize transcript text while keeping the original meaning intact."""
 
@@ -118,6 +126,34 @@ def fetch_video_title(video_id: str) -> str:
         return response.json().get("title", "YouTube Video")
     except requests.RequestException:
         return "YouTube Video"
+
+
+def get_thumbnail_url(video_id: str) -> str:
+    """Return a reliable public YouTube thumbnail URL."""
+
+    return f"https://img.youtube.com/vi/{video_id}/hqdefault.jpg"
+
+
+def fetch_video_metadata(video_id: str) -> dict[str, str]:
+    """Fetch title, thumbnail, and duration for the live preview card."""
+
+    metadata = {
+        "title": fetch_video_title(video_id),
+        "thumbnail_url": get_thumbnail_url(video_id),
+        "duration": "Duration unavailable",
+    }
+
+    try:
+        from pytube import YouTube
+
+        video = YouTube(f"https://www.youtube.com/watch?v={video_id}")
+        metadata["title"] = video.title or metadata["title"]
+        metadata["thumbnail_url"] = video.thumbnail_url or metadata["thumbnail_url"]
+        metadata["duration"] = format_duration(video.length)
+    except Exception:
+        pass
+
+    return metadata
 
 
 def load_history() -> list[dict[str, Any]]:
